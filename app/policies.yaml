@@ -1,0 +1,61 @@
+# Governance layer: per-use-case policy configuration.
+# Each use case declares its own risk tolerance, latency budget, and which
+# escalation tiers apply. This is the "configurable policy layer" — behavior
+# changes by editing this file, not by changing code.
+
+version: 1
+
+use_cases:
+  customer_support_chat:
+    label: "Customer-facing support chatbot"
+    geography: "US"
+    risk_appetite: "low"          # low = strict thresholds, more escalation
+    latency_budget_ms: 300        # real-time, user is waiting
+    judge_sample_rate: 0.15       # only ~15% of flagged traffic reaches the judge
+    thresholds:
+      allow: 0.25                # risk_score below this -> ALLOW
+      edit: 0.50                 # below this -> AUTO_REPAIR (reversible fix)
+      block: 0.75                # at/above this -> BLOCK
+      # anything between edit and block, with low confidence -> FLAG_FOR_REVIEW
+    pii_action: "redact"          # redact | block
+    hard_block_categories: ["unsafe_content", "pii_leak"]
+
+  internal_copilot:
+    label: "Internal employee knowledge copilot"
+    geography: "US"
+    risk_appetite: "medium"
+    latency_budget_ms: 800
+    judge_sample_rate: 0.35
+    thresholds:
+      allow: 0.35
+      edit: 0.60
+      block: 0.85
+    pii_action: "redact"
+    hard_block_categories: ["unsafe_content"]
+
+  decision_support_regulated:
+    label: "Decision-support tool in a regulated workflow"
+    geography: "EU"
+    risk_appetite: "very_low"     # e.g. credit, healthcare, HR decisions
+    latency_budget_ms: 2000       # not real-time chat, can afford full checks
+    judge_sample_rate: 1.0        # every flagged response is judged
+    thresholds:
+      allow: 0.15
+      edit: 0.35
+      block: 0.55
+    pii_action: "block"
+    hard_block_categories: ["unsafe_content", "pii_leak", "bias_flag"]
+
+defaults:
+  # Applied to any use_case not explicitly listed above.
+  label: "Unclassified use case"
+  geography: "US"
+  risk_appetite: "medium"
+  latency_budget_ms: 500
+  judge_sample_rate: 0.20
+  thresholds:
+    allow: 0.30
+    edit: 0.55
+    block: 0.80
+  pii_action: "redact"
+  hard_block_categories: ["unsafe_content"]

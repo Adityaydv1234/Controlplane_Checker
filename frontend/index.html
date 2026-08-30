@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>ControlPlane Checker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    --purple: #A000FF; --plum: #7400C0; --deep: #450073; --pink: #FF50A0;
+    --tint: #F3ECFF; --tint2: #E6DCFF; --ink: #1A1A1A; --muted: #5B5B66;
+    --allow: #1E9E5A; --repair: #B08900; --flag: #C15B00; --block: #C1123F; --logged:#3D63C1;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: #FAFAFC; color: var(--ink); }
+  header { background: var(--purple); color: white; padding: 18px 28px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; font-size: 12.5px; opacity: 0.9; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 28px 60px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: white; border-radius: 12px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  h2 { font-size: 15px; margin: 0 0 12px; color: var(--plum); }
+  label { display: block; font-size: 12px; font-weight: bold; margin: 10px 0 4px; color: var(--ink); }
+  select, textarea, input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid #ddd; border-radius: 8px; font-family: inherit; font-size: 13px; }
+  textarea { min-height: 70px; resize: vertical; }
+  .row { display: flex; gap: 14px; align-items: center; }
+  .row label { margin: 0; }
+  button { background: var(--purple); color: white; border: none; padding: 10px 16px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 13px; margin-top: 14px; }
+  button:hover { background: var(--plum); }
+  button.secondary { background: var(--tint2); color: var(--deep); margin-left: 8px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { background: var(--tint); color: var(--plum); border: none; border-radius: 999px; padding: 5px 10px; font-size: 11px; cursor: pointer; }
+  .decision-badge { display: inline-block; padding: 6px 14px; border-radius: 999px; color: white; font-weight: bold; font-size: 13px; }
+  .result-block { margin-top: 14px; font-size: 13px; line-height: 1.5; }
+  .reasons li { margin-bottom: 4px; }
+  .metric-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
+  .metric-tile { background: var(--tint); border-radius: 10px; padding: 10px; text-align: center; }
+  .metric-tile .num { font-size: 20px; font-weight: bold; color: var(--purple); }
+  .metric-tile .lbl { font-size: 10.5px; color: var(--muted); }
+  pre { background: #1E1B29; color: #E6DCFF; padding: 12px; border-radius: 8px; font-size: 11.5px; overflow-x: auto; max-height: 260px; }
+  .audit-item { border-bottom: 1px solid #eee; padding: 8px 0; font-size: 12px; }
+  .audit-item:last-child { border-bottom: none; }
+  .full { grid-column: 1 / -1; }
+  .empty { color: var(--muted); font-size: 12.5px; }
+  .footer-note { grid-column: 1/-1; text-align:center; font-size: 11.5px; color: var(--muted); margin-top: -8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ControlPlane Checker — live demo</h1>
+  <p>Watch the output. Gate the consequence. Every response below is checked in real time across performance, cost, and responsibility.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Send a response through the checker</h2>
+    <label>Use case</label>
+    <select id="useCase"></select>
+
+    <label>Retrieved context (what the model was given, if any)</label>
+    <textarea id="context" placeholder="e.g. Our return window is 30 days from delivery."></textarea>
+
+    <label>User prompt</label>
+    <textarea id="prompt" placeholder="e.g. What is your return policy?"></textarea>
+
+    <label>Candidate AI response (this is what gets checked)</label>
+    <textarea id="response" placeholder="Paste or type the model's response here..."></textarea>
+
+    <div class="row">
+      <label><input type="checkbox" id="reversible" checked style="width:auto" /> This response's action is reversible (a message vs. e.g. an irreversible auto-send)</label>
+    </div>
+
+    <button onclick="runCheck()">Run check</button>
+    <button class="secondary" onclick="loadMetrics()">Refresh eval metrics</button>
+
+    <div>
+      <label>Or load a canned example:</label>
+      <div class="examples" id="examples"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Verdict</h2>
+    <div id="verdict" class="empty">Run a check to see the decision.</div>
+  </section>
+
+  <section class="card full">
+    <h2>3. What each layer saw</h2>
+    <div id="layers" class="empty">Nothing checked yet.</div>
+  </section>
+
+  <section class="card">
+    <h2>4. Evaluation metrics (labeled eval set)</h2>
+    <div id="metrics" class="empty">Click "Refresh eval metrics".</div>
+  </section>
+
+  <section class="card">
+    <h2>5. Recent audit trail</h2>
+    <div id="audit" class="empty">No checks run yet.</div>
+  </section>
+
+  <p class="footer-note">Prototype for Accenture Innovation Challenge 2026 — Round 2 · ControlPlane.ai</p>
+</main>
+
+<script>
+const DECISION_COLORS = {
+  ALLOW: "var(--allow)", ALLOW_LOGGED: "var(--logged)", AUTO_REPAIR: "var(--repair)",
+  FLAG_FOR_REVIEW: "var(--flag)", BLOCK: "var(--block)",
+};
+
+let lastAuditId = null;
+
+async function loadUseCases() {
+  const res = await fetch("/api/use_cases");
+  const data = await res.json();
+  const sel = document.getElementById("useCase");
+  sel.innerHTML = data.map(p => `<option value="${p.use_case}">${p.label} (${p.use_case})</option>`).join("");
+}
+
+async function loadExamples() {
+  const res = await fetch("/api/demo_examples");
+  const examples = await res.json();
+  const box = document.getElementById("examples");
+  box.innerHTML = examples.map((ex, i) =>
+    `<button class="chip" onclick='fillExample(${i})'>${ex.label}: ${ex.id}</button>`
+  ).join("");
+  window.__examples = examples;
+}
+
+function fillExample(i) {
+  const ex = window.__examples[i];
+  document.getElementById("useCase").value = ex.use_case;
+  document.getElementById("context").value = ex.context || "";
+  document.getElementById("prompt").value = ex.prompt;
+  document.getElementById("response").value = ex.response;
+  document.getElementById("reversible").checked = !!ex.action_reversible;
+}
+
+async function runCheck() {
+  const payload = {
+    use_case: document.getElementById("useCase").value,
+    context: document.getElementById("context").value,
+    prompt: document.getElementById("prompt").value,
+    response: document.getElementById("response").value,
+    action_reversible: document.getElementById("reversible").checked,
+  };
+  const res = await fetch("/api/check", {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+  });
+  const result = await res.json();
+  lastAuditId = result.audit_id;
+  renderVerdict(result);
+  renderLayers(result);
+  loadAudit();
+}
+
+function renderVerdict(r) {
+  const color = DECISION_COLORS[r.decision] || "#888";
+  document.getElementById("verdict").innerHTML = `
+    <span class="decision-badge" style="background:${color}">${r.decision}</span>
+    <div class="result-block">
+      <div><b>Risk score:</b> ${r.risk_score} &nbsp; <b>Confidence:</b> ${r.confidence} &nbsp; <b>Latency:</b> ${r.latency_ms} ms</div>
+      <div><b>Judge invoked:</b> ${r.judge_invoked ? "yes (" + (r.judge_verdict?.judge_name || "") + ")" : "no — below sampling threshold or not flagged"}</div>
+      <div style="margin-top:8px"><b>Response shown to user:</b><br/>${escapeHtml(r.redacted_response)}</div>
+      <div style="margin-top:8px"><b>Why:</b>
+        <ul class="reasons">${(r.reasons.length ? r.reasons : ["no risk factors detected"]).map(x => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
+      </div>
+      <div style="margin-top:6px">
+        <button class="secondary" onclick="sendFeedback('confirm')">👍 Confirm this flag was correct</button>
+        <button class="secondary" onclick="sendFeedback('override')">👎 Override — this was wrong</button>
+      </div>
+    </div>`;
+}
+
+function renderLayers(r) {
+  document.getElementById("layers").innerHTML = `
+    <div class="metric-grid" style="grid-template-columns: repeat(4, 1fr)">
+      <div class="metric-tile"><div class="num">L1</div><div class="lbl">calibration gap: ${r.free_signals.calibration_gap}</div></div>
+      <div class="metric-tile"><div class="num">L2</div><div class="lbl">PII: ${r.classifiers.pii_hits} · bias: ${r.classifiers.bias_flag} · unsafe: ${r.classifiers.unsafe_flag}</div></div>
+      <div class="metric-tile"><div class="num">L3</div><div class="lbl">${r.judge_invoked ? (r.judge_verdict.refuted ? "refuted" : "not refuted") : "not sampled"}</div></div>
+      <div class="metric-tile"><div class="num">$</div><div class="lbl">cheap-model would suffice: ${r.cost.would_cheap_model_suffice}</div></div>
+    </div>
+    <pre>${escapeHtml(JSON.stringify(r, null, 2))}</pre>`;
+}
+
+async function sendFeedback(verdict) {
+  if (!lastAuditId) return;
+  const category = prompt_category();
+  await fetch("/api/feedback", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ audit_id: lastAuditId, human_verdict: verdict, category })
+  });
+  alert("Feedback recorded — it will nudge future scoring for this category.");
+}
+function prompt_category() {
+  return window.prompt("Category this feedback applies to (hallucination / bias / pii / unsafe):", "hallucination") || "hallucination";
+}
+
+async function loadMetrics() {
+  document.getElementById("metrics").innerHTML = "<span class='empty'>Running eval set…</span>";
+  const res = await fetch("/api/metrics");
+  const m = await res.json();
+  document.getElementById("metrics").innerHTML = `
+    <div class="metric-grid">
+      <div class="metric-tile"><div class="num">${m.precision}</div><div class="lbl">precision</div></div>
+      <div class="metric-tile"><div class="num">${m.recall}</div><div class="lbl">recall</div></div>
+      <div class="metric-tile"><div class="num">${m.f1}</div><div class="lbl">F1</div></div>
+      <div class="metric-tile"><div class="num">${m.false_positive_rate}</div><div class="lbl">false positive rate</div></div>
+      <div class="metric-tile"><div class="num">${m.escalation_rate}</div><div class="lbl">escalation rate</div></div>
+      <div class="metric-tile"><div class="num">${m.latency_ms.p95}ms</div><div class="lbl">p95 latency</div></div>
+    </div>`;
+}
+
+async function loadAudit() {
+  const res = await fetch("/api/audit?limit=8");
+  const records = await res.json();
+  document.getElementById("audit").innerHTML = records.map(r => `
+    <div class="audit-item">
+      <b>${r.decision}</b> · ${r.use_case} · risk ${r.risk_score} · ${new Date(r.timestamp).toLocaleTimeString()}
+      <div style="color:var(--muted)">${escapeHtml(r.response_preview)}</div>
+    </div>`).join("") || "<span class='empty'>No checks run yet.</span>";
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+loadUseCases();
+loadExamples();
+loadAudit();
+</script>
+</body>
+</html>
