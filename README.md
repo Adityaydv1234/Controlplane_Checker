@@ -10,7 +10,7 @@ Team: Innovators · Accenture Innovation Challenge 2026 · Round 2 prototype for
 
 ## 1. What this prototype demonstrates
 
-Round 2 asks for a **more complete solution** with a **working prototype of the core mechanism**, even on a limited/simulated scope. This build is a real, runnable service that:
+It asks for a **more complete solution** with a **working prototype of the core mechanism**, even on a limited/simulated scope. This build is a real, runnable service that:
 
 1. Ingests an AI response (plus the prompt and any retrieved context) for a **specific enterprise use case**.
 2. Runs it through a **four-stage cascade** — free signals → fast classifiers → sampled adversarial judge → action gate — exactly as pitched in Round 1.
